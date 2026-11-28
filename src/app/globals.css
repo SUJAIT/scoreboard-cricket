@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 33% 97%;
+    --foreground: 224 50% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 50% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 50% 11%;
+    --primary: 160 84% 26%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 30% 92%;
+    --secondary-foreground: 224 50% 15%;
+    --muted: 220 25% 93%;
+    --muted-foreground: 224 18% 38%;
+    --accent: 220 30% 92%;
+    --accent-foreground: 224 50% 15%;
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 22% 86%;
+    --input: 220 22% 80%;
+    --ring: 160 84% 30%;
+    --radius: 0.9rem;
+
+    --gold: 41 88% 40%;
+    --ok: 152 66% 32%;
+    --wide: 25 92% 48%;
+    --noball: 0 72% 48%;
+    --bye: 205 75% 42%;
+    --plate: 224 55% 12%;
+    --plate-foreground: 43 85% 62%;
+  }
+
+  .dark {
+    --background: 224 55% 8%;
+    --foreground: 220 30% 94%;
+    --card: 224 45% 12%;
+    --card-foreground: 220 30% 94%;
+    --popover: 224 48% 10%;
+    --popover-foreground: 220 30% 94%;
+    --primary: 158 62% 44%;
+    --primary-foreground: 224 60% 8%;
+    --secondary: 224 35% 18%;
+    --secondary-foreground: 220 30% 94%;
+    --muted: 224 32% 16%;
+    --muted-foreground: 220 18% 68%;
+    --accent: 224 35% 20%;
+    --accent-foreground: 220 30% 94%;
+    --destructive: 0 70% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 224 30% 21%;
+    --input: 224 30% 26%;
+    --ring: 158 62% 50%;
+
+    --gold: 43 85% 62%;
+    --ok: 152 62% 48%;
+    --wide: 27 92% 58%;
+    --noball: 0 74% 58%;
+    --bye: 205 80% 62%;
+    --plate: 224 52% 14%;
+    --plate-foreground: 43 85% 62%;
+  }
+
+  * { @apply border-border; -webkit-tap-highlight-color: transparent; }
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  body { @apply bg-background text-foreground font-sans antialiased; overscroll-behavior-y: none; }
+  button, [role='button'] { touch-action: manipulation; }
+}
+
+@layer utilities {
+  .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+  .pt-safe { padding-top: env(safe-area-inset-top); }
+  .num { font-family: var(--font-display), system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@keyframes coinflip {
+  0% { transform: rotateY(0deg) translateY(0); }
+  50% { transform: rotateY(900deg) translateY(-34px); }
+  100% { transform: rotateY(1800deg) translateY(0); }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
