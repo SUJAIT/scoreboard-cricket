@@ -15,7 +15,7 @@ interface Props {
   onPick: (playerId: string) => void;
 }
 
-/** Dropdown + Done: next batsman after a wicket, or the bowler for the next over. */
+/** "Yes, add players" matches: dropdown + Done for the next batsman, or the bowler of the next over. */
 export function PickStep({ title, label, hint, options, busy, onPick }: Props) {
   const [id, setId] = useState('');
   return (

@@ -50,8 +50,8 @@ export function ScorecardView({ scorecards }: { scorecards: InningsScorecard[] }
           <span className="text-muted-foreground">Extras ({sc.extras.wides} wd, {sc.extras.noBalls} nb, {sc.extras.byes} b, {sc.extras.legByes} lb)</span>
           <span className="num text-base font-semibold">{sc.extras.total}</span>
         </div>
-        {sc.yetToBat.length > 0 && (
-          <p className="border-t py-2.5 text-sm"><span className="text-muted-foreground">Yet to bat: </span>{sc.yetToBat.map((p) => p.name).join(', ')}</p>
+        {sc.yetToBat.some((p) => !/^Player \d+$/.test(p.name)) && (
+          <p className="border-t py-2.5 text-sm"><span className="text-muted-foreground">Yet to bat: </span>{sc.yetToBat.filter((p) => !/^Player \d+$/.test(p.name)).map((p) => p.name).join(', ')}</p>
         )}
       </Card>
 
@@ -89,7 +89,7 @@ export function ScorecardView({ scorecards }: { scorecards: InningsScorecard[] }
             {[...sc.overByOver].reverse().map((o) => (
               <Card key={o.over} className="p-3">
                 <div className="mb-2 flex justify-between text-sm"><span className="font-semibold">Over {o.over} · {o.bowler}</span><span className="num text-base font-semibold">{o.runs} runs{o.wickets ? `, ${o.wickets} wkt` : ''}</span></div>
-                <OverStrip balls={o.balls} size={32} />
+                <OverStrip balls={o.balls} size={40} />
               </Card>
             ))}
           </div>

@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   title: { default: 'Score Board', template: '%s · Score Board' },
   description: 'Cricket scoring for local matches, by Fajr United.',
   applicationName: 'Score Board',
+  // browser tab icon: replace public/logo.png with your Fajr United logo
+  icons: { icon: '/logo.png', apple: '/logo.png' },
 };
 
 export const viewport: Viewport = {

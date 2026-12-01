@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { ArrowLeft, Check, CloudOff, Loader2, MoreHorizontal } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { OverStrip } from '@/components/ball-chip';
@@ -11,14 +12,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CreaseCard } from '@/components/match/crease-card';
 import { DeliveryPanel } from '@/components/match/delivery-panel';
 import { MatchMenu } from '@/components/match/match-menu';
-import { OpenersStep } from '@/components/match/openers-step';
+ 
+import { OpenersStep, type OpenerNames } from '@/components/match/openers-step';
 import { PickStep } from '@/components/match/pick-step';
+import { NameStep } from '@/components/match/name-step';
 import { ResultCard } from '@/components/match/result-card';
 import { ScorePlate } from '@/components/match/score-plate';
 import { TossStep } from '@/components/match/toss-step';
-import { api } from '@/lib/api';
-import type { BallInput } from '@/lib/types';
+import { api, ApiError } from '@/lib/api';
+import { autoPlayer, cleanName, isPlaceholder, markNameInput, namedPlayers, resolvePlayer, sides, usesNameInput } from '@/lib/players';
+import type { BallInput, MatchSnapshot, Player, TeamKey } from '@/lib/types';
 import { useMatch, useRunner, type SaveState } from '@/lib/use-match';
+import { OpenersSelect } from '@/components/match/openers-select';
 
 function SaveBadge({ state }: { state: SaveState }) {
   if (state === 'saving') return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Saving</span>;
@@ -66,6 +71,69 @@ export default function MatchPage() {
   };
 
   const firstInnings = match.innings[0];
+  // "Yes, add players": dropdown lists. "No, skip": the umpire types names.
+  const byName = usesNameInput(match);
+  const startSelected = (innings: 1 | 2, o: { striker: string; nonStriker: string; bowler: string }) =>
+    run(() => (innings === 1 ? api.start(match.id, o) : api.nextInnings(match.id, o)));
+
+  /** Typed names become players (same name = same player, new name = next free slot), then the action runs. */
+  const withPlayer = (team: TeamKey, name: string, then: (playerId: string) => Promise<MatchSnapshot>, ok?: string) =>
+    run(async () => {
+      markNameInput(match.id);
+      const r = await resolvePlayer(match.id, match, team, name);
+      setMatch(r.snapshot);
+      return then(r.id);
+    }, ok);
+
+  const playStart = (innings: 1 | 2, names: OpenerNames) =>
+    run(async () => {
+      markNameInput(match.id);
+      const { bat, bowl } = sides(match, innings);
+      let snap = match;
+      const batUsed: string[] = [];
+      let strikerId: string | undefined;
+      let partnerId: string | undefined;
+      let bowlerId: string | undefined;
+      if (names.striker) {
+        const r = await resolvePlayer(match.id, snap, bat, names.striker);
+        snap = r.snapshot; strikerId = r.id; batUsed.push(r.id);
+      }
+      if (names.nonStriker) {
+        const r = await resolvePlayer(match.id, snap, bat, names.nonStriker);
+        snap = r.snapshot; partnerId = r.id; batUsed.push(r.id);
+      }
+      if (names.bowler) {
+        const r = await resolvePlayer(match.id, snap, bowl, names.bowler);
+        snap = r.snapshot; bowlerId = r.id;
+      }
+      if (names.auto) {
+        // skipped: empty fields get Player 1, Player 2 and so on
+        if (!strikerId) { strikerId = autoPlayer(snap.teams[bat].players, batUsed)?.id; if (strikerId) batUsed.push(strikerId); }
+        if (!partnerId && !names.striker) partnerId = autoPlayer(snap.teams[bat].players, batUsed)?.id;
+        if (!bowlerId) bowlerId = autoPlayer(snap.teams[bowl].players)?.id;
+      }
+      if (!strikerId || !bowlerId) throw new ApiError(400, 'No player is available. Add one from the match menu.');
+      setMatch(snap);
+      const body = { striker: strikerId, ...(partnerId ? { nonStriker: partnerId } : {}), bowler: bowlerId };
+      return innings === 1 ? api.start(match.id, body) : api.nextInnings(match.id, body);
+    });
+
+  /** Skip in the next batsman / next bowler step: take the next unused numbered player. */
+  const skipPick = (options: Player[], act: (playerId: string) => Promise<MatchSnapshot>) =>
+    run(() => {
+      const pick = options.find((x) => isPlaceholder(x.name)) ?? options[0];
+      if (!pick) return Promise.reject(new ApiError(400, 'No player is available. Add one from the match menu.'));
+      return act(pick.id);
+    });
+
+  const battingKey: TeamKey | null = live ? sides(match, live.inningsNo).bat : null;
+  const bowlingKey: TeamKey | null = live ? sides(match, live.inningsNo).bowl : null;
+  const bowlerChips = bowlingKey
+    ? namedPlayers(match, bowlingKey).filter((n) => n.toLowerCase() !== (live?.lastOverBowler ?? '').toLowerCase())
+    : [];
+
+  const needBatsman = !!live && (!live.striker || (!byName && p.includes('new_batsman')));
+  const needBowler = !!live && p.includes('new_bowler');
 
   return (
     <AppShell hideNav>
@@ -95,7 +163,9 @@ export default function MatchPage() {
             <p className="rounded-lg bg-muted p-3 text-sm">
               {match.teams[match.toss.wonBy ?? 'A'].name} won the toss and chose to {match.toss.decision}.
             </p>
-            <OpenersStep match={match} innings={1} busy={busy} onStart={(o) => void run(() => api.start(match.id, o))} />
+            {byName
+              ? <OpenersStep match={match} innings={1} busy={busy} onStart={(o) => void playStart(1, o)} />
+              : <OpenersSelect match={match} innings={1} busy={busy} onStart={(o) => void startSelected(1, o)} />}
           </>
         )}
 
@@ -106,7 +176,9 @@ export default function MatchPage() {
                 {firstInnings.battingTeamName} scored {firstInnings.runs}/{firstInnings.wickets} in {firstInnings.overs} overs. {match.teams[match.battingFirst === 'A' ? 'B' : 'A'].name} need {firstInnings.runs + 1} to win.
               </p>
             )}
-            <OpenersStep match={match} innings={2} busy={busy} onStart={(o) => void run(() => api.nextInnings(match.id, o))} />
+            {byName
+              ? <OpenersStep match={match} innings={2} busy={busy} onStart={(o) => void playStart(2, o)} />
+              : <OpenersSelect match={match} innings={2} busy={busy} onStart={(o) => void startSelected(2, o)} />}
           </>
         )}
 
@@ -119,33 +191,74 @@ export default function MatchPage() {
               <OverStrip balls={live.thisOver} />
             </div>
 
-            {p.includes('new_batsman') ? (
-              <PickStep
-                title="Who bats next?"
-                label="Next batsman"
-                options={live.availableBatsmen}
-                busy={busy}
-                onPick={(pid) => void run(() => api.setBatsman(match.id, pid))}
-              />
-            ) : p.includes('new_bowler') ? (
-              <PickStep
-                title="Who bowls the next over?"
-                label="Bowler"
-                hint={live.lastOverBowler ? `${live.lastOverBowler} bowled the last over and cannot bowl the next.` : undefined}
-                options={live.availableBowlers}
-                busy={busy}
-                onPick={(pid) => void run(() => api.setBowler(match.id, pid))}
-              />
+            {needBatsman ? (
+              byName && battingKey ? (
+                <NameStep
+                  title="Who bats next?"
+                  label="Batsman name"
+                  placeholder="Type the batsman name"
+                  busy={busy}
+                  onSubmit={(name) => withPlayer(battingKey, name, (id) => api.setBatsman(match.id, id))}
+                  onSkip={() => skipPick(live.availableBatsmen, (id) => api.setBatsman(match.id, id))}
+                />
+              ) : (
+                <PickStep
+                  title="Who bats next?"
+                  label="Next batsman"
+                  options={live.availableBatsmen}
+                  busy={busy}
+                  onPick={(id) => void run(() => api.setBatsman(match.id, id))}
+                />
+              )
+            ) : needBowler ? (
+              byName && bowlingKey ? (
+                <NameStep
+                  title="Who bowls the next over?"
+                  label="Bowler name"
+                  placeholder="Type the bowler name"
+                  hint={live.lastOverBowler ? `${live.lastOverBowler} bowled the last over and cannot bowl the next.` : undefined}
+                  suggestions={bowlerChips}
+                  busy={busy}
+                  onSubmit={(name) => {
+                    if (cleanName(name).toLowerCase() === (live.lastOverBowler ?? '').toLowerCase()) { toast.error(`${live.lastOverBowler} bowled the last over. Pick another bowler.`); return; }
+                    return withPlayer(bowlingKey, name, (id) => api.setBowler(match.id, id));
+                  }}
+                  onSkip={() => skipPick(live.availableBowlers, (id) => api.setBowler(match.id, id))}
+                />
+              ) : (
+                <PickStep
+                  title="Who bowls the next over?"
+                  label="Bowler"
+                  hint={live.lastOverBowler ? `${live.lastOverBowler} bowled the last over and cannot bowl the next.` : undefined}
+                  options={live.availableBowlers}
+                  busy={busy}
+                  onPick={(id) => void run(() => api.setBowler(match.id, id))}
+                />
+              )
             ) : (
-              <DeliveryPanel
-                live={live}
-                lastBall={live.lastBall}
-                busy={busy}
-                offline={saveState === 'offline'}
-                onSubmit={submitBall}
-                onUndo={() => void run(() => api.undoLast(match.id))}
-                onSwap={() => void run(() => api.swapStrike(match.id), 'Strike swapped')}
-              />
+              <>
+                {byName && live.striker && !live.nonStriker && battingKey && (
+                  <NameStep
+                    compact
+                    title={`${live.striker.name} is batting alone. Add a partner:`}
+                    label="Partner"
+                    placeholder="Partner name"
+                    submitLabel="Add"
+                    hint="Optional. Play carries on without one."
+                    busy={busy}
+                    onSubmit={(name) => withPlayer(battingKey, name, (id) => api.setBatsman(match.id, id), 'Batsman added')}
+                  />
+                )}
+                <DeliveryPanel
+                  live={live}
+                  lastBall={live.lastBall}
+                  busy={busy}
+                  offline={saveState === 'offline'}
+                  onSubmit={submitBall}
+                  onUndo={() => void run(() => api.undoLast(match.id))}
+                  onSwap={() => void run(() => api.swapStrike(match.id), 'Strike swapped')}
+                />
+              </>
             )}
           </>
         )}

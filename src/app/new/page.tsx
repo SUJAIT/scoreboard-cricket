@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, ApiError } from '@/lib/api';
+import { markNameInput } from '@/lib/players';
 import { cn } from '@/lib/utils';
 
 type Step = 'teams' | 'addPlayers' | 'equal' | 'counts' | 'playersA' | 'playersB' | 'overs';
@@ -102,6 +103,8 @@ export default function NewMatchPage() {
         teamA: { name: d.teamA.trim() || undefined, players: pl(d.namesA) },
         teamB: { name: d.teamB.trim() || undefined, players: pl(d.namesB) },
       });
+      // "No, skip": the umpire will type the names when play starts
+      if (!d.addPlayers) markNameInput(match.id);
       try { localStorage.removeItem(KEY); } catch { /* ignore */ }
       router.replace(`/match/${match.id}`);
     } catch (e) {
@@ -154,10 +157,10 @@ export default function NewMatchPage() {
       {d.step === 'addPlayers' && (
         <>
           <h1 className="num text-3xl font-bold uppercase">Add players?</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Player names help the scorecard. Skip it to score with numbered placeholder players.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add every player now and pick them from lists during the match, or skip and type the names when play starts.</p>
           <div className="mt-5 space-y-3">
-            <Choice tone="primary" title="Yes, add players" hint="Enter names for both teams" onClick={() => go('equal', { addPlayers: true })} />
-            <Choice title="No, skip" hint="Each team gets 11 placeholder players you can rename later" onClick={() => go('overs', { addPlayers: false })} />
+            <Choice tone="primary" title="Yes, add players" hint="Enter names for both teams, then choose players from lists" onClick={() => go('equal', { addPlayers: true })} />
+            <Choice title="No, skip" hint="Type the batsman and bowler names when play starts" onClick={() => go('overs', { addPlayers: false })} />
           </div>
         </>
       )}
