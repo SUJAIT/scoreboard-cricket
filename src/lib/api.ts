@@ -79,16 +79,14 @@ export const api = {
 
   toss: (id: string, body: { mode: 'app' | 'manual'; wonBy?: TeamKey; decision?: 'bat' | 'bowl' }) => send<MatchSnapshot>('POST', `/matches/${id}/toss`, body),
   tossDecision: (id: string, decision: 'bat' | 'bowl') => send<MatchSnapshot>('POST', `/matches/${id}/toss/decision`, { decision }),
-  // start: (id: string, body: { striker: string; nonStriker: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/start`, body),
-  // nextInnings: (id: string, body: { striker: string; nonStriker: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/innings/next`, body),
-
-start: (id: string, body: { striker: string; nonStriker?: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/start`, body),
-nextInnings: (id: string, body: { striker: string; nonStriker?: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/innings/next`, body),
+  start: (id: string, body: { striker: string; nonStriker?: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/start`, body),
+  nextInnings: (id: string, body: { striker: string; nonStriker?: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/innings/next`, body),
 
   addBall: (id: string, body: BallInput) => send<MatchSnapshot>('POST', `/matches/${id}/balls`, body),
   correctLast: (id: string, body: BallInput) => send<MatchSnapshot>('PUT', `/matches/${id}/balls/last`, body),
   undoLast: (id: string) => send<MatchSnapshot>('DELETE', `/matches/${id}/balls/last`),
   setBatsman: (id: string, playerId: string) => send<MatchSnapshot>('POST', `/matches/${id}/batsman`, { playerId }),
+  replaceBatsman: (id: string, outPlayerId: string, inPlayerId: string) => send<MatchSnapshot>('POST', `/matches/${id}/batsman/replace`, { outPlayerId, inPlayerId }),
   setBowler: (id: string, playerId: string, midOver = false) => send<MatchSnapshot>('POST', `/matches/${id}/bowler`, { playerId, midOver }),
   swapStrike: (id: string) => send<MatchSnapshot>('POST', `/matches/${id}/swap-strike`),
   endInnings: (id: string) => send<MatchSnapshot>('POST', `/matches/${id}/end-innings`),

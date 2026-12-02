@@ -39,7 +39,7 @@ export function ScorecardView({ scorecards }: { scorecards: InningsScorecard[] }
               <tr key={b.playerId}>
                 <td className="py-2.5 pr-2 align-top">
                   <div className="font-semibold">{b.name}{b.onStrike ? ' *' : ''}</div>
-                  <div className="text-xs text-muted-foreground">{b.isOut ? b.howOut : b.atCrease ? 'not out' : 'did not bat'}</div>
+                  <div className="text-xs text-muted-foreground">{b.isOut ? b.howOut : b.retired ? 'retired' : 'not out'}</div>
                 </td>
                 <td className={`${td} font-bold`}>{b.runs}</td><td className={td}>{b.balls}</td><td className={td}>{b.fours}</td><td className={td}>{b.sixes}</td><td className={`${td} text-sm text-muted-foreground`}>{b.strikeRate.toFixed(1)}</td>
               </tr>

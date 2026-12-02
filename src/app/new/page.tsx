@@ -8,8 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, ApiError } from '@/lib/api';
+ 
 import { markNameInput } from '@/lib/players';
 import { cn } from '@/lib/utils';
+import { buzz } from '@/lib/haptics';
 
 type Step = 'teams' | 'addPlayers' | 'equal' | 'counts' | 'playersA' | 'playersB' | 'overs';
 
@@ -106,6 +108,7 @@ export default function NewMatchPage() {
       // "No, skip": the umpire will type the names when play starts
       if (!d.addPlayers) markNameInput(match.id);
       try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+      buzz('success');
       router.replace(`/match/${match.id}`);
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Could not create the match.');

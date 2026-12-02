@@ -4,10 +4,11 @@ import { Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CricketBall } from '@/components/cricket-ball';
 import { toneColor } from '@/components/ball-chip';
+ 
 import type { BallInput, BallLabel, Extra, LiveState, Player } from '@/lib/types';
 import { newClientId, cn } from '@/lib/utils';
 import { allowedKinds, kindLabel, WicketDraft, WicketSheet } from './wicket-sheet';
- 
+import { buzz } from '@/lib/haptics';
 
 const TYPES: { value: Extra; label: string; color: string; hint: string }[] = [
   { value: 'none', label: 'Ball', color: toneColor.runs, hint: 'Runs scored' },
@@ -32,7 +33,6 @@ interface Props {
 
 /** Spec: pick the ball type (ball green, wide orange, no ball red), pick the runs, submit. */
 export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo, onSwap, fielders }: Props) {
-
   const [extra, setExtra] = useState<Extra>('none');
   const [runs, setRuns] = useState<number | null>(null);
   const [boundary, setBoundary] = useState(true);
@@ -96,7 +96,7 @@ export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo,
               key={t.value}
               role="radio"
               aria-checked={extra === t.value}
-              onClick={() => { setExtra(t.value); touch(); }}
+              onClick={() => { setExtra(t.value); touch(); buzz('tap'); }}
               className={cn('flex flex-col items-center gap-1 rounded-lg border px-1 py-2 text-[12px] font-semibold leading-tight transition-colors', extra === t.value ? 'border-transparent text-white' : 'bg-card text-muted-foreground hover:bg-accent')}
               style={extra === t.value ? { backgroundColor: t.color } : undefined}
             >
@@ -118,7 +118,7 @@ export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo,
               key={r}
               role="radio"
               aria-checked={runs === r}
-              onClick={() => { setRuns(r); touch(); }}
+              onClick={() => { setRuns(r); touch(); buzz('tap'); }}
               className={cn('num h-14 rounded-lg border text-3xl font-bold transition-colors', runs === r ? 'border-transparent text-white' : 'bg-card hover:bg-accent')}
               style={runs === r ? { backgroundColor: r === 4 || r === 6 ? toneColor.boundary : type.color, color: r === 4 || r === 6 ? 'hsl(224 60% 8%)' : undefined } : undefined}
             >

@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CreaseCard } from '@/components/match/crease-card';
 import { DeliveryPanel } from '@/components/match/delivery-panel';
+import { ChangeTossSheet } from '@/components/match/change-toss-sheet';
 import { MatchMenu } from '@/components/match/match-menu';
 import { OpenersSelect } from '@/components/match/openers-select';
 import { OpenersStep, type OpenerNames } from '@/components/match/openers-step';
@@ -37,6 +38,7 @@ export default function MatchPage() {
   const runner = useRunner(setMatch);
   const { run, busy, saveState } = runner;
   const [menu, setMenu] = useState(false);
+  const [changeToss, setChangeToss] = useState(false);
 
   if (error && !match) {
     return (
@@ -65,7 +67,10 @@ export default function MatchPage() {
   const finished = match.status === 'completed' || match.status === 'abandoned';
 
   const submitBall = async (body: BallInput, correcting: boolean) => {
-    const r = await run(() => (correcting ? api.correctLast(match.id, body) : api.addBall(match.id, body)));
+    // a wicket and a boundary each get their own vibration, so the umpire feels what was saved
+    const boundary = (body.runs === 4 || body.runs === 6) && body.boundary !== false && (body.extra === 'none' || body.extra === 'noball');
+    const feel = body.wicket ? 'wicket' : boundary ? 'boundary' : 'success';
+    const r = await run(() => (correcting ? api.correctLast(match.id, body) : api.addBall(match.id, body)), undefined, feel);
     return r !== null;
   };
 
@@ -159,12 +164,17 @@ export default function MatchPage() {
 
         {p.includes('start_match') && (
           <>
-            <p className="rounded-lg bg-muted p-3 text-sm">
-              {match.teams[match.toss.wonBy ?? 'A'].name} won the toss and chose to {match.toss.decision}.
-            </p>
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-3 text-sm">
+              <span>
+                {match.teams[match.toss.wonBy ?? 'A'].name} won the toss and chose to {match.toss.decision}.{' '}
+                <b>{match.teams[match.battingFirst ?? 'A'].name}</b> bat first.
+              </span>
+              <Button variant="outline" size="sm" className="shrink-0" onClick={() => setChangeToss(true)}>Change</Button>
+            </div>
+            {/* key: picking another team to bat clears the names or players chosen for the old batting team */}
             {byName
-              ? <OpenersStep match={match} innings={1} busy={busy} onStart={(o) => void playStart(1, o)} />
-              : <OpenersSelect match={match} innings={1} busy={busy} onStart={(o) => void startSelected(1, o)} />}
+              ? <OpenersStep key={match.battingFirst ?? 'none'} match={match} innings={1} busy={busy} onStart={(o) => void playStart(1, o)} />
+              : <OpenersSelect key={match.battingFirst ?? 'none'} match={match} innings={1} busy={busy} onStart={(o) => void startSelected(1, o)} />}
           </>
         )}
 
@@ -271,6 +281,17 @@ export default function MatchPage() {
           />
         )}
       </div>
+
+      <ChangeTossSheet
+        match={match}
+        open={changeToss}
+        onOpenChange={setChangeToss}
+        busy={busy}
+        onSave={async (wonBy, decision) => {
+          const r = await run(() => api.toss(match.id, { mode: 'manual', wonBy, decision }), 'Toss changed');
+          if (r) setChangeToss(false);
+        }}
+      />
 
       <MatchMenu match={match} open={menu} onOpenChange={setMenu} runner={runner} onDeleted={() => router.replace('/history')} />
     </AppShell>

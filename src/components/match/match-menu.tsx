@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
-import { ChevronRight, Copy, FileText, Flag, Link2, Share2, Trash2, UserPen, Users, ArrowLeftRight, Ban } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronRight, Copy, FileText, Flag, Link2, Share2, Trash2, UserPen, Users, ArrowLeftRight, Ban, Minus, Plus, Timer, UserCog, Vibrate } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,11 +10,13 @@ import { Select } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/segmented';
 import { Sheet } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
+import { hapticsOn, hapticsSupported, setHaptics } from '@/lib/haptics';
+import { cleanName, markNameInput, namedPlayers, resolvePlayer, usesNameInput } from '@/lib/players';
 import type { MatchSnapshot, TeamKey } from '@/lib/types';
 import type { useRunner } from '@/lib/use-match';
 import { cn } from '@/lib/utils';
 
-type View = 'menu' | 'share' | 'players' | 'bowler' | 'end' | 'abandon' | 'delete';
+type View = 'menu' | 'share' | 'players' | 'bowler' | 'batsman' | 'overs' | 'end' | 'abandon' | 'delete';
 type Runner = ReturnType<typeof useRunner>;
 
 interface Props {
@@ -26,7 +28,7 @@ interface Props {
 }
 
 const TITLES: Record<View, string> = {
-  menu: 'Match options', share: 'Share live scoreboard', players: 'Players', bowler: 'Change bowler',
+  menu: 'Match options', share: 'Share live scoreboard', players: 'Players', bowler: 'Change bowler', batsman: 'Change batsman', overs: 'Change overs',
   end: 'End this innings?', abandon: 'Abandon match?', delete: 'Delete this match?',
 };
 
@@ -44,6 +46,19 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
   const [bowlerId, setBowlerId] = useState('');
   const [reason, setReason] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [overs, setOvers] = useState(match.overs);
+  const [vibrate, setVibrate] = useState(true);
+  const [outId, setOutId] = useState('');
+  const [inId, setInId] = useState('');
+  const [inName, setInName] = useState('');
+  useEffect(() => { if (view === 'batsman') { setOutId(''); setInId(''); setInName(''); } }, [view]);
+  const byName = usesNameInput(match);
+  const batKey: TeamKey = match.innings[match.currentInnings - 1]?.battingTeam ?? 'A';
+  useEffect(() => { setVibrate(hapticsOn()); }, [open]);
+  useEffect(() => { if (view === 'overs') setOvers(match.overs); }, [view, match.overs]);
+  // the innings being played must keep at least one ball: fewer overs than already bowled is not allowed
+  const bowledBalls = match.innings.find((i) => i.status === 'in_progress')?.legalBalls ?? 0;
+  const minOvers = Math.floor(bowledBalls / 6) + 1;
 
   const Item = ({ icon: Icon, label, onClick, tone }: { icon: typeof Link2; label: string; onClick: () => void; tone?: 'danger' }) => (
     <button onClick={onClick} className={cn('flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left font-medium hover:bg-accent', tone === 'danger' && 'text-destructive')}>
@@ -74,9 +89,23 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
               <FileText className="size-5" /><span className="flex-1">Full scorecard</span><ChevronRight className="size-4 text-muted-foreground" />
             </Link>
             <Item icon={Users} label="Players: rename or add" onClick={() => setView('players')} />
+            {!finished && <Item icon={Timer} label={`Change overs (now ${match.overs})`} onClick={() => setView('overs')} />}
+            {live && live.striker && <Item icon={UserCog} label="Change batsman (wrong player or retired)" onClick={() => setView('batsman')} />}
             {live && <Item icon={ArrowLeftRight} label="Change bowler mid-over" onClick={() => setView('bowler')} />}
             {live && <Item icon={Flag} label="End innings (declared or time up)" onClick={() => setView('end')} />}
             {!finished && <Item icon={Ban} label="Abandon match" onClick={() => setView('abandon')} tone="danger" />}
+            {hapticsSupported() && (
+              <button
+                onClick={() => { const next = !vibrate; setVibrate(next); setHaptics(next); }}
+                role="switch"
+                aria-checked={vibrate}
+                className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left font-medium hover:bg-accent"
+              >
+                <Vibrate className="size-5 shrink-0" />
+                <span className="flex-1">Vibrate when data is saved</span>
+                <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', vibrate ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground')}>{vibrate ? 'On' : 'Off'}</span>
+              </button>
+            )}
             <Item icon={Trash2} label="Delete match" onClick={() => setView('delete')} tone="danger" />
           </div>
         )}
@@ -136,6 +165,92 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
               </Select>
             </div>
             <Button size="lg" className="w-full" disabled={!bowlerId} loading={busy} onClick={async () => { const r = await run(() => api.setBowler(match.id, bowlerId, true), 'Bowler changed'); if (r) close(false); }}>Done</Button>
+          </div>
+        )}
+
+        {view === 'batsman' && match.live && (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Picked the wrong player, or a batsman retired hurt? Choose who leaves the crease and who comes in. The runs already scored stay with the batsman who left, and he is not out.
+            </p>
+            <div>
+              <Label>Who leaves the crease?</Label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[match.live.striker, match.live.nonStriker].map((b) => b && (
+                  <button
+                    key={b.playerId}
+                    aria-pressed={outId === b.playerId}
+                    onClick={() => setOutId(b.playerId)}
+                    className={cn('rounded-lg border p-3 text-left', outId === b.playerId ? 'border-primary bg-primary/15' : 'bg-card hover:bg-accent')}
+                  >
+                    <div className="truncate font-semibold">{b.name}</div>
+                    <div className="text-xs text-muted-foreground">{b.onStrike || b.playerId === match.live?.striker?.playerId ? 'On strike' : 'Non-striker'} · {b.runs} ({b.balls})</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="newbat">Who comes in?</Label>
+              {byName ? (
+                <>
+                  <Input id="newbat" value={inName} maxLength={60} autoComplete="off" autoCapitalize="words" list="replace-names" placeholder="Type the batsman name" onChange={(e) => setInName(e.target.value)} />
+                  <datalist id="replace-names">{namedPlayers(match, batKey).map((n) => <option key={n} value={n} />)}</datalist>
+                </>
+              ) : (
+                <Select id="newbat" value={inId} onChange={(e) => setInId(e.target.value)}>
+                  <option value="">Select a batsman</option>
+                  {match.live.availableBatsmen.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              )}
+            </div>
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={!outId || (byName ? !cleanName(inName) : !inId)}
+              loading={busy}
+              onClick={async () => {
+                const r = await run(async () => {
+                  let playerId = inId;
+                  if (byName) {
+                    markNameInput(match.id);
+                    const resolved = await resolvePlayer(match.id, match, batKey, inName);
+                    playerId = resolved.id;
+                  }
+                  return api.replaceBatsman(match.id, outId, playerId);
+                }, 'Batsman changed');
+                if (r) close(false);
+              }}
+            >
+              Change batsman
+            </Button>
+          </div>
+        )}
+
+        {view === 'overs' && (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Rain or less light? Shorten the match, or play longer. Everyone watching the live link sees the new overs straight away.
+            </p>
+            <div className="flex items-center justify-between rounded-lg border bg-background p-3">
+              <Button variant="secondary" size="icon" aria-label="Fewer overs" disabled={overs <= minOvers} onClick={() => setOvers((o) => Math.max(minOvers, o - 1))}><Minus /></Button>
+              <div className="text-center">
+                <div className="num text-5xl font-bold leading-none">{overs}</div>
+                <div className="mt-1 text-xs text-muted-foreground">overs each innings</div>
+              </div>
+              <Button variant="secondary" size="icon" aria-label="More overs" disabled={overs >= 50} onClick={() => setOvers((o) => Math.min(50, o + 1))}><Plus /></Button>
+            </div>
+            {match.status === 'live' && match.live && (
+              <p className="text-xs text-muted-foreground">Bowled so far: {match.live.overs} overs, so the lowest you can pick is {minOvers}. A chase target is not recalculated.</p>
+            )}
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={overs === match.overs}
+              loading={busy}
+              onClick={async () => { const r = await run(() => api.updateMatch(match.id, { overs }), `Overs changed to ${overs}`); if (r) setView('menu'); }}
+            >
+              Save {overs} overs
+            </Button>
           </div>
         )}
 

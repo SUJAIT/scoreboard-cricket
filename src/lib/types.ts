@@ -32,6 +32,8 @@ export interface BatterLine {
   howOut: string | null;
   onStrike?: boolean;
   atCrease?: boolean;
+  /** left the crease without being out (retired hurt or replaced) */
+  retired?: boolean;
 }
 
 export interface BowlerLine {
