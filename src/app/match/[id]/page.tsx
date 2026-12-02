@@ -268,7 +268,6 @@ export default function MatchPage() {
             match={match}
             busy={busy}
             onUndo={() => void run(() => api.undoLast(match.id), 'Last ball removed')}
-            onShare={() => setMenu(true)}
           />
         )}
       </div>

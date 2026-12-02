@@ -74,6 +74,7 @@ export default function LivePage() {
   }, [connected, error, errorStatus, fetchAll]);
 
   const w = match ? when(match.updatedAt ?? undefined) : null;
+  const finished = match?.status === 'completed' || match?.status === 'abandoned';
 
   return (
     <div className="min-h-dvh">
@@ -101,8 +102,20 @@ export default function LivePage() {
               <p className="flex items-center gap-2 rounded-lg border border-gold/50 bg-gold/10 p-3 text-sm"><WifiOff className="size-4" /> Live stream interrupted. The score refreshes every few seconds.</p>
             )}
             <ScorePlate match={match} />
-            <Segmented value={tab} onChange={setTab} options={[{ value: 'live', label: 'Live' }, { value: 'card', label: 'Scorecard' }]} />
-            {tab === 'live' ? (
+            {finished && (
+              <Card className="space-y-1.5 p-4">
+                {match.innings.map((i) => (
+                  <div key={i.no} className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-medium">{i.battingTeamName}</span>
+                    <span className="num text-xl font-semibold">{i.runs}/{i.wickets} <span className="text-sm font-medium text-muted-foreground">({i.overs} ov)</span></span>
+                  </div>
+                ))}
+              </Card>
+            )}
+            {!finished && <Segmented value={tab} onChange={setTab} options={[{ value: 'live', label: 'Live' }, { value: 'card', label: 'Scorecard' }]} />}
+            {finished ? (
+              <ScorecardView scorecards={cards} />
+            ) : tab === 'live' ? (
               match.live ? (
                 <>
                   <CreaseCard live={match.live} />

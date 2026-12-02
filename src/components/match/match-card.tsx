@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { ShareButton } from './share-button';
 import { when } from '@/lib/format';
 import type { MatchStatus, MatchSummary } from '@/lib/types';
 
@@ -51,14 +52,24 @@ export function MatchCard({ match, onDelete }: { match: MatchSummary; onDelete?:
           {match.result.text && <p className="mt-2 text-sm font-semibold text-primary">{match.result.text}</p>}
         </div>
       </Link>
-      {onDelete && (
-        <div className="mt-3 flex justify-end border-t pt-2">
-          <button
-            onClick={() => onDelete(match)}
-            className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 className="size-4" /> Delete
-          </button>
+      {(match.status === 'completed' || onDelete) && (
+        <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2">
+          {match.status === 'completed' ? (
+            <ShareButton
+              variant="secondary"
+              size="sm"
+              label="Share result"
+              match={{ id: match.id, shareId: match.shareId, title: match.title, resultText: match.result.text }}
+            />
+          ) : <span />}
+          {onDelete && (
+            <button
+              onClick={() => onDelete(match)}
+              className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-4" /> Delete
+            </button>
+          )}
         </div>
       )}
     </Card>
