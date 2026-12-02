@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CreaseCard } from '@/components/match/crease-card';
 import { DeliveryPanel } from '@/components/match/delivery-panel';
 import { MatchMenu } from '@/components/match/match-menu';
- 
+import { OpenersSelect } from '@/components/match/openers-select';
 import { OpenersStep, type OpenerNames } from '@/components/match/openers-step';
 import { PickStep } from '@/components/match/pick-step';
 import { NameStep } from '@/components/match/name-step';
@@ -23,7 +23,6 @@ import { api, ApiError } from '@/lib/api';
 import { autoPlayer, cleanName, isPlaceholder, markNameInput, namedPlayers, resolvePlayer, sides, usesNameInput } from '@/lib/players';
 import type { BallInput, MatchSnapshot, Player, TeamKey } from '@/lib/types';
 import { useMatch, useRunner, type SaveState } from '@/lib/use-match';
-import { OpenersSelect } from '@/components/match/openers-select';
 
 function SaveBadge({ state }: { state: SaveState }) {
   if (state === 'saving') return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Saving</span>;
@@ -257,6 +256,7 @@ export default function MatchPage() {
                   onSubmit={submitBall}
                   onUndo={() => void run(() => api.undoLast(match.id))}
                   onSwap={() => void run(() => api.swapStrike(match.id), 'Strike swapped')}
+                  fielders={!byName && bowlingKey ? match.teams[bowlingKey].players : undefined}
                 />
               </>
             )}

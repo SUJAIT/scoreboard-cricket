@@ -36,7 +36,8 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
   const { run, busy } = runner;
   const live = match.status === 'live' && match.live;
   const finished = match.status === 'completed' || match.status === 'abandoned';
-  const link = match.shareUrl ?? (typeof window !== 'undefined' ? `${window.location.origin}/live/${match.shareId}` : '');
+  // always the address this app is open on, so the link works for viewers (a server-side setting can point at another host)
+  const link = typeof window !== 'undefined' ? `${window.location.origin}/live/${match.shareId}` : (match.shareUrl ?? '');
 
   const [team, setTeam] = useState<TeamKey>('A');
   const [newName, setNewName] = useState('');

@@ -4,9 +4,10 @@ import { Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CricketBall } from '@/components/cricket-ball';
 import { toneColor } from '@/components/ball-chip';
-import type { BallInput, BallLabel, Extra, LiveState } from '@/lib/types';
+import type { BallInput, BallLabel, Extra, LiveState, Player } from '@/lib/types';
 import { newClientId, cn } from '@/lib/utils';
 import { allowedKinds, kindLabel, WicketDraft, WicketSheet } from './wicket-sheet';
+ 
 
 const TYPES: { value: Extra; label: string; color: string; hint: string }[] = [
   { value: 'none', label: 'Ball', color: toneColor.runs, hint: 'Runs scored' },
@@ -25,10 +26,13 @@ interface Props {
   onSubmit: (body: BallInput, correcting: boolean) => Promise<boolean>;
   onUndo: () => void;
   onSwap: () => void;
+  /** bowling team players, for the fielder dropdown in "Yes, add players" matches */
+  fielders?: Player[];
 }
 
 /** Spec: pick the ball type (ball green, wide orange, no ball red), pick the runs, submit. */
-export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo, onSwap }: Props) {
+export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo, onSwap, fielders }: Props) {
+
   const [extra, setExtra] = useState<Extra>('none');
   const [runs, setRuns] = useState<number | null>(null);
   const [boundary, setBoundary] = useState(true);
@@ -53,7 +57,7 @@ export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo,
   const extraPenalty = extra === 'wide' || extra === 'noball' ? 1 : 0;
   const total = (runs ?? 0) + extraPenalty;
   const canBoundary = (runs === 4 || runs === 6) && (extra === 'none' || extra === 'noball');
-  const ready = runs !== null && !!live.striker && !!live.nonStriker;
+  const ready = runs !== null && !!live.striker;
 
   const submit = async () => {
     if (runs === null) return;
@@ -135,7 +139,7 @@ export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo,
       </div>
 
       <div className="flex items-center gap-2">
-        <Button variant={wicket ? 'destructive' : 'outline'} className="flex-1" onClick={() => setWicketOpen(true)} disabled={!live.striker || !live.nonStriker}>
+        <Button variant={wicket ? 'destructive' : 'outline'} className="flex-1" onClick={() => setWicketOpen(true)} disabled={!live.striker}>
           {wicket ? `Wicket: ${kindLabel(wicket.kind)}` : 'Wicket'}
         </Button>
         {wicket && (
@@ -160,7 +164,7 @@ export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo,
         </div>
       </div>
 
-      {live.striker && live.nonStriker && (
+      {live.striker && (
         <WicketSheet
           open={wicketOpen}
           onOpenChange={setWicketOpen}
@@ -169,6 +173,8 @@ export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo,
           extra={extra}
           freeHit={live.freeHit}
           value={wicket}
+          fielders={fielders}
+          bowlerName={live.bowler?.name}
           onDone={(w) => { setWicket(w); touch(); setWicketOpen(false); }}
         />
       )}

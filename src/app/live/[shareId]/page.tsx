@@ -8,6 +8,7 @@ import { CreaseCard } from '@/components/match/crease-card';
 import { ScorecardView } from '@/components/match/scorecard-view';
 import { ScorePlate } from '@/components/match/score-plate';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -22,6 +23,7 @@ export default function LivePage() {
   const [cards, setCards] = useState<InningsScorecard[]>([]);
   const [tab, setTab] = useState<'live' | 'card'>('live');
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [connected, setConnected] = useState(true);
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -33,8 +35,17 @@ export default function LivePage() {
       setMatch(snap);
       setCards(scorecards);
       setError(null);
+      setErrorStatus(null);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 404 ? 'This match link is not available. Ask the scorer for a new link.' : 'Could not load the match. Check your connection.');
+      const status = e instanceof ApiError ? e.status : -1;
+      setErrorStatus(status);
+      setError(
+        status === 404
+          ? 'This match link is not available. The scorer may have turned the live link off. Ask for a new link.'
+          : status === 0
+            ? 'Cannot reach the scoreboard. Check your internet connection. We keep trying.'
+            : 'Could not load the match right now. We keep trying.',
+      );
     }
   }, [shareId]);
 
@@ -54,6 +65,14 @@ export default function LivePage() {
 
   useEffect(() => { if (tab === 'card') void fetchAll(); }, [tab, fetchAll]);
 
+  // if the live stream is blocked or drops, fall back to refreshing every few seconds, so viewers always see the score
+  useEffect(() => {
+    const needPoll = !connected || (error !== null && errorStatus !== 404);
+    if (!needPoll) return;
+    const t = setInterval(() => void fetchAll(), 5000);
+    return () => clearInterval(t);
+  }, [connected, error, errorStatus, fetchAll]);
+
   const w = match ? when(match.updatedAt ?? undefined) : null;
 
   return (
@@ -65,7 +84,12 @@ export default function LivePage() {
         </div>
       </header>
       <main className="mx-auto max-w-lg space-y-4 px-4 pb-safe pt-5">
-        {error && !match && <Card className="p-5 text-center font-semibold">{error}</Card>}
+        {error && !match && (
+          <Card className="space-y-4 p-5 text-center">
+            <p className="font-semibold">{error}</p>
+            <Button variant="outline" onClick={() => void fetchAll()}>Try again</Button>
+          </Card>
+        )}
         {!match && !error && <><Skeleton className="h-10 w-2/3" /><Skeleton className="h-44" /><Skeleton className="h-32" /></>}
         {match && (
           <>
@@ -74,7 +98,7 @@ export default function LivePage() {
               {w && <p className="text-sm text-muted-foreground">{match.overs} overs · updated {w.time}{match.venue ? ` · ${match.venue}` : ''}</p>}
             </div>
             {!connected && match.status === 'live' && (
-              <p className="flex items-center gap-2 rounded-lg border border-gold/50 bg-gold/10 p-3 text-sm"><WifiOff className="size-4" /> Reconnecting. The score may be a few seconds behind.</p>
+              <p className="flex items-center gap-2 rounded-lg border border-gold/50 bg-gold/10 p-3 text-sm"><WifiOff className="size-4" /> Live stream interrupted. The score refreshes every few seconds.</p>
             )}
             <ScorePlate match={match} />
             <Segmented value={tab} onChange={setTab} options={[{ value: 'live', label: 'Live' }, { value: 'card', label: 'Scorecard' }]} />
