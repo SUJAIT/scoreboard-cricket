@@ -48,6 +48,8 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
   const [deleting, setDeleting] = useState(false);
   const [overs, setOvers] = useState(match.overs);
   const [vibrate, setVibrate] = useState(true);
+  const [removeId, setRemoveId] = useState<string | null>(null);
+  useEffect(() => { setRemoveId(null); }, [team, view]);
   const [outId, setOutId] = useState('');
   const [inId, setInId] = useState('');
   const [inName, setInName] = useState('');
@@ -131,21 +133,56 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
           <div className="space-y-4">
             <Segmented<TeamKey> value={team} onChange={setTeam} options={[{ value: 'A', label: match.teams.A.name }, { value: 'B', label: match.teams.B.name }]} />
             <div className="space-y-2">
-              {match.teams[team].players.map((p) => (
-                <div key={p.id + p.name} className="flex items-center gap-2">
-                  <UserPen className="size-4 shrink-0 text-muted-foreground" />
-                  <Input
-                    aria-label={`Rename ${p.name}`}
-                    defaultValue={p.name}
-                    maxLength={60}
-                    onBlur={(e) => {
-                      const v = e.target.value.trim();
-                      if (v && v !== p.name) void run(() => api.renamePlayer(match.id, p.id, v), 'Name saved');
-                      else e.target.value = p.name;
-                    }}
-                  />
-                </div>
-              ))}
+              {match.teams[team].players.map((p) => {
+                // the batsmen at the crease and the bowler cannot be removed; the server also protects anyone who played
+                const atWork = [match.live?.striker?.playerId, match.live?.nonStriker?.playerId, match.live?.bowler?.playerId].includes(p.id);
+                const tooFew = match.teams[team].players.length <= 2;
+                return (
+                  <div key={p.id + p.name} className="flex items-center gap-2">
+                    <UserPen className="size-4 shrink-0 text-muted-foreground" />
+                    {removeId === p.id ? (
+                      <div className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2">
+                        <span className="min-w-0 truncate text-sm font-medium">Remove {p.name}?</span>
+                        <div className="flex shrink-0 gap-2">
+                          <Button size="sm" variant="outline" onClick={() => setRemoveId(null)}>Keep</Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            loading={busy}
+                            onClick={async () => { await run(() => api.removePlayer(match.id, p.id), 'Player removed'); setRemoveId(null); }}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <Input
+                          aria-label={`Rename ${p.name}`}
+                          defaultValue={p.name}
+                          maxLength={60}
+                          onBlur={(e) => {
+                            const v = e.target.value.trim();
+                            if (v && v !== p.name) void run(() => api.renamePlayer(match.id, p.id, v), 'Name saved');
+                            else e.target.value = p.name;
+                          }}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0 text-muted-foreground hover:text-destructive"
+                          aria-label={`Remove ${p.name}`}
+                          title={atWork ? 'Playing right now' : tooFew ? 'A team needs at least 2 players' : 'Remove player'}
+                          disabled={busy || atWork || tooFew}
+                          onClick={() => setRemoveId(p.id)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <div className="flex gap-2 border-t pt-4">
               <Input aria-label="New player name" value={newName} maxLength={60} placeholder="New player name (optional)" onChange={(e) => setNewName(e.target.value)} />

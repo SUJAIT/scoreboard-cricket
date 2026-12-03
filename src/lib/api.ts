@@ -75,6 +75,7 @@ export const api = {
   regenerateShare: (id: string) => send<MatchSnapshot>('POST', `/matches/${id}/share/regenerate`),
 
   addPlayer: (id: string, team: TeamKey, name?: string) => send<MatchSnapshot>('POST', `/matches/${id}/teams/${team}/players`, { name: name || null }),
+  removePlayer: (id: string, playerId: string) => send<MatchSnapshot>('DELETE', `/matches/${id}/players/${playerId}`),
   renamePlayer: (id: string, playerId: string, name: string) => send<MatchSnapshot>('PATCH', `/matches/${id}/players/${playerId}`, { name }),
 
   toss: (id: string, body: { mode: 'app' | 'manual'; wonBy?: TeamKey; decision?: 'bat' | 'bowl' }) => send<MatchSnapshot>('POST', `/matches/${id}/toss`, body),
