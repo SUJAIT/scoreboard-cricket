@@ -65,6 +65,8 @@ export function markNameInput(matchId: string) {
  */
 export function usesNameInput(match: MatchSnapshot): boolean {
   try { if (localStorage.getItem(FLAG(match.id)) === '1') return true; } catch { /* ignore */ }
-  const all = [...match.teams.A.players, ...match.teams.B.players];
-  return all.length > 0 && all.every((p) => isPlaceholder(p.name));
+  // no saved choice (a match started on another phone, or before this was remembered): mostly unnamed Player 1, Player 2... means names are typed
+  const mostlyUnnamed = (t: { players: { name: string }[] }) =>
+    t.players.length > 0 && t.players.filter((p) => isPlaceholder(p.name)).length * 2 >= t.players.length;
+  return mostlyUnnamed(match.teams.A) || mostlyUnnamed(match.teams.B);
 }

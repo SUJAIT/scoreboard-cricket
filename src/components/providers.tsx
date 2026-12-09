@@ -2,6 +2,8 @@
 import { ThemeProvider, useTheme } from 'next-themes';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '@/context/auth-context';
+import { SwRegister } from './sw-register';
+ 
 
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
@@ -14,6 +16,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <AuthProvider>
         {children}
         <ThemedToaster />
+        <SwRegister />
       </AuthProvider>
     </ThemeProvider>
   );

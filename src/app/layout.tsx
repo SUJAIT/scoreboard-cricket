@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   applicationName: 'Score Board',
   // browser tab icon: replace public/logo.png with your Fajr United logo
   icons: { icon: '/logo.png', apple: '/logo.png' },
+  manifest: '/manifest.webmanifest',
 };
 
 export const viewport: Viewport = {

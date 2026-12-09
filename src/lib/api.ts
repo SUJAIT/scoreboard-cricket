@@ -1,65 +1,23 @@
-import { firebaseAuth } from './firebase';
 import type {
   BallInput, CreateMatchInput, InningsScorecard, ListMeta, MatchSnapshot, MatchSummary,
   PublicMatch, TeamKey, UserProfile,
 } from './types';
+ 
+import { local } from './offline/local';
+import { forget, hasWaiting, localScorecards, openMatch, passThrough, perform } from './offline/store';
+import { ApiError, call, get, send } from './http';
 
-export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1').replace(/\/$/, '');
+export { ApiError, API_BASE } from './http';
 
-export class ApiError extends Error {
-  status: number;
-  code?: string;
-  constructor(status: number, message: string, code?: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-  /** The phone had no connection: the request may not have reached the server. */
-  get isNetwork() { return this.status === 0; }
-}
-
-interface Options { method?: string; body?: unknown; auth?: boolean }
-interface Envelope<T> { success: boolean; message: string; data: T; meta?: ListMeta; code?: string }
-
-async function token(force = false) {
-  const user = firebaseAuth().currentUser;
-  return user ? user.getIdToken(force) : null;
-}
-
-async function call<T>(path: string, { method = 'GET', body, auth = true }: Options = {}, retry = true): Promise<Envelope<T>> {
-  const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (auth) {
-    const t = await token(!retry);
-    if (!t) throw new ApiError(401, 'Please sign in first', 'NO_TOKEN');
-    headers.Authorization = `Bearer ${t}`;
-  }
-
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
-  } catch {
-    throw new ApiError(0, 'No connection. Check your internet and try again.', 'NETWORK');
-  }
-
-  let json: Envelope<T> | null = null;
-  try { json = (await res.json()) as Envelope<T>; } catch { /* empty body */ }
-
-  if (res.status === 401 && auth && retry) return call<T>(path, { method, body, auth }, false);
-  if (!res.ok || !json || json.success === false) {
-    throw new ApiError(res.status, json?.message || 'Something went wrong. Please try again.', json?.code);
-  }
-  return json;
-}
-
-const get = async <T,>(path: string, auth = true) => (await call<T>(path, { auth })).data;
-const send = async <T,>(method: string, path: string, body?: unknown) => (await call<T>(path, { method, body: body ?? {} })).data;
+type Openers = { striker: string; nonStriker?: string; bowler: string };
+/** what the server and the phone need for a ball (the id of the tap is created on the phone) */
+const ballOf = (b: BallInput) => ({ runs: b.runs, extra: b.extra, ...(b.boundary === false ? { boundary: false } : {}), wicket: b.wicket ?? null });
 
 export const api = {
   syncUser: () => send<UserProfile>('POST', '/users/sync'),
   updateMe: (name: string) => send<UserProfile>('PATCH', '/users/me', { name }),
 
-  createMatch: (body: CreateMatchInput) => send<MatchSnapshot>('POST', '/matches', body),
+  createMatch: (body: CreateMatchInput) => send <MatchSnapshot>('POST', '/matches', body),
   listMatches: async (params: { status?: string; page?: number; limit?: number }) => {
     const q = new URLSearchParams();
     if (params.status) q.set('status', params.status);
@@ -68,30 +26,44 @@ export const api = {
     const r = await call<MatchSummary[]>(`/matches?${q.toString()}`);
     return { items: r.data, meta: r.meta as ListMeta };
   },
-  getMatch: (id: string) => get<MatchSnapshot>(`/matches/${id}`),
-  getScorecard: (id: string) => get<InningsScorecard[]>(`/matches/${id}/scorecard`),
-  updateMatch: (id: string, body: Record<string, unknown>) => send<MatchSnapshot>('PATCH', `/matches/${id}`, body),
-  deleteMatch: (id: string) => send<null>('DELETE', `/matches/${id}`),
-  regenerateShare: (id: string) => send<MatchSnapshot>('POST', `/matches/${id}/share/regenerate`),
+  getMatch: (id: string) => openMatch(id),
+  getScorecard: async (id: string) => {
+    // scores still waiting to sync are not on the server yet: build the card from the phone's copy
+    if (hasWaiting(id)) return localScorecards(id) ?? get<InningsScorecard[]>(`/matches/${id}/scorecard`);
+    try {
+      return await get<InningsScorecard[]>(`/matches/${id}/scorecard`);
+    } catch (e) {
+      const saved = e instanceof ApiError && e.isNetwork ? localScorecards(id) : null;
+      if (saved) return saved;
+      throw e;
+    }
+  },
+  updateMatch: (id: string, body: Record<string, unknown>) => passThrough(id, () => send<MatchSnapshot>('PATCH', `/matches/${id}`, body)),
+  deleteMatch: async (id: string) => { const r = await passThrough(id, () => send<null>('DELETE', `/matches/${id}`), false); forget(id); return r; },
+  regenerateShare: (id: string) => passThrough(id, () => send<MatchSnapshot>('POST', `/matches/${id}/share/regenerate`)),
 
-  addPlayer: (id: string, team: TeamKey, name?: string) => send<MatchSnapshot>('POST', `/matches/${id}/teams/${team}/players`, { name: name || null }),
-  removePlayer: (id: string, playerId: string) => send<MatchSnapshot>('DELETE', `/matches/${id}/players/${playerId}`),
-  renamePlayer: (id: string, playerId: string, name: string) => send<MatchSnapshot>('PATCH', `/matches/${id}/players/${playerId}`, { name }),
+  addPlayer: (id: string, team: TeamKey, name?: string) => passThrough(id, () => send<MatchSnapshot>('POST', `/matches/${id}/teams/${team}/players`, { name: name || null })),
+  removePlayer: (id: string, playerId: string) => passThrough(id, () => send<MatchSnapshot>('DELETE', `/matches/${id}/players/${playerId}`)),
+  renamePlayer: (id: string, playerId: string, name: string) => perform(id, 'rename', { playerId, name }, (s) => local.rename(s, playerId, name)),
 
-  toss: (id: string, body: { mode: 'app' | 'manual'; wonBy?: TeamKey; decision?: 'bat' | 'bowl' }) => send<MatchSnapshot>('POST', `/matches/${id}/toss`, body),
-  tossDecision: (id: string, decision: 'bat' | 'bowl') => send<MatchSnapshot>('POST', `/matches/${id}/toss/decision`, { decision }),
-  start: (id: string, body: { striker: string; nonStriker?: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/start`, body),
-  nextInnings: (id: string, body: { striker: string; nonStriker?: string; bowler: string }) => send<MatchSnapshot>('POST', `/matches/${id}/innings/next`, body),
+  toss: (id: string, body: { mode: 'app' | 'manual'; wonBy?: TeamKey; decision?: 'bat' | 'bowl' }) => {
+    // the coin is flipped on the phone and sent along, so the server records the very same toss
+    const payload = { ...body, ...(body.mode === 'app' ? { coin: Math.random() < 0.5 ? 'heads' : 'tails' } : {}) } as typeof body & { coin?: 'heads' | 'tails' };
+    return perform(id, 'toss', payload, (s) => local.toss(s, payload));
+  },
+  tossDecision: (id: string, decision: 'bat' | 'bowl') => perform(id, 'tossDecision', { decision }, (s) => local.tossDecision(s, decision)),
+  start: (id: string, body: Openers) => perform(id, 'start', body, (s) => local.start(s, body)),
+  nextInnings: (id: string, body: Openers) => perform(id, 'nextInnings', body, (s) => local.nextInnings(s, body)),
 
-  addBall: (id: string, body: BallInput) => send<MatchSnapshot>('POST', `/matches/${id}/balls`, body),
-  correctLast: (id: string, body: BallInput) => send<MatchSnapshot>('PUT', `/matches/${id}/balls/last`, body),
-  undoLast: (id: string) => send<MatchSnapshot>('DELETE', `/matches/${id}/balls/last`),
-  setBatsman: (id: string, playerId: string) => send<MatchSnapshot>('POST', `/matches/${id}/batsman`, { playerId }),
-  replaceBatsman: (id: string, outPlayerId: string, inPlayerId: string) => send<MatchSnapshot>('POST', `/matches/${id}/batsman/replace`, { outPlayerId, inPlayerId }),
-  setBowler: (id: string, playerId: string, midOver = false) => send<MatchSnapshot>('POST', `/matches/${id}/bowler`, { playerId, midOver }),
-  swapStrike: (id: string) => send<MatchSnapshot>('POST', `/matches/${id}/swap-strike`),
-  endInnings: (id: string) => send<MatchSnapshot>('POST', `/matches/${id}/end-innings`),
-  abandon: (id: string, reason?: string) => send<MatchSnapshot>('POST', `/matches/${id}/abandon`, reason ? { reason } : {}),
+  addBall: (id: string, body: BallInput) => perform(id, 'ball', ballOf(body), (s, opId) => local.addBall(s, ballOf(body), opId)),
+  correctLast: (id: string, body: BallInput) => perform(id, 'correct', ballOf(body), (s, opId) => local.correct(s, ballOf(body), opId)),
+  undoLast: (id: string) => perform(id, 'undo', undefined, (s) => local.undo(s)),
+  setBatsman: (id: string, playerId: string) => perform(id, 'batsman', { playerId }, (s) => local.setBatsman(s, playerId)),
+  replaceBatsman: (id: string, outPlayerId: string, inPlayerId: string) => passThrough(id, () => send<MatchSnapshot>('POST', `/matches/${id}/batsman/replace`, { outPlayerId, inPlayerId })),
+  setBowler: (id: string, playerId: string, midOver = false) => perform(id, 'bowler', { playerId, midOver }, (s) => local.setBowler(s, playerId, midOver)),
+  swapStrike: (id: string) => perform(id, 'swap', undefined, (s) => local.swapStrike(s)),
+  endInnings: (id: string) => passThrough(id, () => send<MatchSnapshot>('POST', `/matches/${id}/end-innings`)),
+  abandon: (id: string, reason?: string) => passThrough(id, () => send<MatchSnapshot>('POST', `/matches/${id}/abandon`, reason ? { reason } : {})),
 
   publicMatch: (shareId: string) => get<PublicMatch>(`/public/matches/${shareId}`, false),
 };

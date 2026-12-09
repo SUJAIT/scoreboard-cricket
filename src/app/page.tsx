@@ -9,20 +9,22 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/context/auth-context';
 import { api } from '@/lib/api';
-import type { MatchSummary } from '@/lib/types';
+import { savedMatches } from '@/lib/offline/store';
+import type { MatchSnapshot, MatchSummary } from '@/lib/types';
 
 export default function HomePage() {
   const { user } = useAuth();
   const [active, setActive] = useState<MatchSummary[] | null>(null);
   const [recent, setRecent] = useState<MatchSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [saved, setSaved] = useState<MatchSnapshot[]>([]);
 
   useEffect(() => {
     if (!user) return;
     let alive = true;
     Promise.all([api.listMatches({ status: 'active', limit: 5 }), api.listMatches({ status: 'completed', limit: 3 })])
       .then(([a, c]) => { if (alive) { setActive(a.items); setRecent(c.items); } })
-      .catch(() => { if (alive) { setFailed(true); setActive([]); setRecent([]); } });
+      .catch(() => { if (alive) { setFailed(true); setActive([]); setRecent([]); setSaved(savedMatches()); } });
     return () => { alive = false; };
   }, [user]);
 
@@ -43,8 +45,25 @@ export default function HomePage() {
 
       {failed && (
         <p className="mt-4 rounded-lg border border-noball/40 bg-noball/10 p-3 text-sm">
-          Could not load your matches. Check your connection and the server address, then reload.
+          No connection to the server. Matches saved on this phone are listed below, and scoring still works.
         </p>
+      )}
+
+      {failed && saved.length > 0 && (
+        <section className="mt-6">
+          <h2 className="mb-3 text-lg font-semibold">Saved on this phone</h2>
+          <div className="space-y-3">
+            {saved.map((m) => (
+              <Link key={m.id} href={`/match/${m.id}`} className="block rounded-lg border bg-card p-3 hover:bg-accent">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold">{m.title}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{m.status.replace('_', ' ')}</span>
+                </div>
+                {m.live && <div className="num mt-1 text-2xl font-bold">{m.live.score} <span className="text-sm font-medium text-muted-foreground">({m.live.overs} ov)</span></div>}
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       <section className="mt-8">

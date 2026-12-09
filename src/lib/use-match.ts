@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError } from './api';
 import { buzz, type Buzz } from './haptics';
+import { subscribeSnapshot } from './offline/store';
 import type { MatchSnapshot } from './types';
 
 export function useMatch(id: string) {
@@ -19,6 +20,9 @@ export function useMatch(id: string) {
   }, [id]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  // the server and the phone disagreed after a sync: show the server's version
+  useEffect(() => subscribeSnapshot(id, setMatch), [id]);
 
   // coming back to the app (phone unlocked, tab switched): show what the server saved
   useEffect(() => {

@@ -23,9 +23,21 @@ import { TossStep } from '@/components/match/toss-step';
 import { api, ApiError } from '@/lib/api';
 import { autoPlayer, cleanName, isPlaceholder, markNameInput, namedPlayers, resolvePlayer, sides, usesNameInput } from '@/lib/players';
 import type { BallInput, MatchSnapshot, Player, TeamKey } from '@/lib/types';
+import { useOutbox } from '@/lib/offline/use-outbox';
+import type { OutboxStatus } from '@/lib/offline/store';
 import { useMatch, useRunner, type SaveState } from '@/lib/use-match';
 
-function SaveBadge({ state }: { state: SaveState }) {
+function SaveBadge({ state, outbox }: { state: SaveState; outbox: OutboxStatus }) {
+  // scores are always kept on the phone first; this says whether the server has them yet
+  if (outbox.pending > 0 && outbox.offline) {
+    return <span className="flex items-center gap-1 text-xs font-semibold text-wide"><CloudOff className="size-3.5" />Offline · {outbox.pending} saved on phone</span>;
+  }
+  if (outbox.pending > 0) {
+    return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Syncing {outbox.pending}</span>;
+  }
+  if (outbox.offline) {
+    return <span className="flex items-center gap-1 text-xs font-semibold text-wide"><CloudOff className="size-3.5" />Offline · scoring still works</span>;
+  }
   if (state === 'saving') return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Saving</span>;
   if (state === 'offline') return <span className="flex items-center gap-1 text-xs font-semibold text-noball"><CloudOff className="size-3.5" />Not saved</span>;
   return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3.5 text-primary" />Saved</span>;
@@ -36,6 +48,7 @@ export default function MatchPage() {
   const router = useRouter();
   const { match, setMatch, error, reload } = useMatch(id);
   const runner = useRunner(setMatch);
+  const outbox = useOutbox(id);
   const { run, busy, saveState } = runner;
   const [menu, setMenu] = useState(false);
   const [changeToss, setChangeToss] = useState(false);
@@ -145,7 +158,7 @@ export default function MatchPage() {
         <Link href="/" aria-label="Back to home" className="-ml-2 rounded-lg p-2 hover:bg-accent"><ArrowLeft className="size-5" /></Link>
         <div className="min-w-0 flex-1 text-center">
           <div className="truncate font-semibold">{match.title}</div>
-          <SaveBadge state={saveState} />
+          <SaveBadge state={saveState} outbox={outbox} />
         </div>
         <Button variant="ghost" size="icon" aria-label="Match options" onClick={() => setMenu(true)}><MoreHorizontal className="!size-5" /></Button>
       </div>

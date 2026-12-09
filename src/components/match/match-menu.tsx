@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/segmented';
 import { Sheet } from '@/components/ui/sheet';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { hapticsOn, hapticsSupported, setHaptics } from '@/lib/haptics';
 import { cleanName, markNameInput, namedPlayers, resolvePlayer, usesNameInput } from '@/lib/players';
 import type { MatchSnapshot, TeamKey } from '@/lib/types';
@@ -44,6 +44,8 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
   const [team, setTeam] = useState<TeamKey>('A');
   const [newName, setNewName] = useState('');
   const [bowlerId, setBowlerId] = useState('');
+  const [bowlerName, setBowlerName] = useState('');
+  useEffect(() => { if (view === 'bowler') { setBowlerId(''); setBowlerName(''); } }, [view]);
   const [reason, setReason] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [overs, setOvers] = useState(match.overs);
@@ -80,6 +82,9 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
 
   const bowlingKey: TeamKey | null = match.live ? (match.live.battingTeamName === match.teams.A.name ? 'B' : 'A') : null;
   const bowlingPlayers = bowlingKey ? match.teams[bowlingKey].players : [];
+  // "No, skip" matches: bowlers already added in this team, for a quick tap (never the unnamed Player 1, Player 2...)
+  const bowlKey: TeamKey = batKey === 'A' ? 'B' : 'A';
+  const bowlerChips = namedPlayers(match, bowlKey).filter((n) => n.toLowerCase() !== (match.live?.bowler?.name ?? '').toLowerCase());
 
   return (
     <Sheet open={open} onOpenChange={close} title={TITLES[view]}>
@@ -194,14 +199,60 @@ export function MatchMenu({ match, open, onOpenChange, runner, onDeleted }: Prop
         {view === 'bowler' && match.live && (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">Use this when the bowler is injured and someone else finishes the over.</p>
-            <div>
-              <Label htmlFor="mid">New bowler</Label>
-              <Select id="mid" value={bowlerId} onChange={(e) => setBowlerId(e.target.value)}>
-                <option value="">Select a player</option>
-                {bowlingPlayers.filter((p) => p.id !== match.live?.bowler?.playerId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </Select>
-            </div>
-            <Button size="lg" className="w-full" disabled={!bowlerId} loading={busy} onClick={async () => { const r = await run(() => api.setBowler(match.id, bowlerId, true), 'Bowler changed'); if (r) close(false); }}>Done</Button>
+            {byName ? (
+              <div>
+                <Label htmlFor="midname">New bowler name</Label>
+                <Input id="midname" value={bowlerName} maxLength={60} autoComplete="off" autoCapitalize="words" list="mid-names" placeholder="Type the bowler name" onChange={(e) => setBowlerName(e.target.value)} />
+                <datalist id="mid-names">{bowlerChips.map((n) => <option key={n} value={n} />)}</datalist>
+                {bowlerChips.length > 0 && (
+                  <div className="mt-3">
+                    <div className="mb-1.5 text-xs text-muted-foreground">Already added in this team</div>
+                    <div className="flex flex-wrap gap-2">
+                      {bowlerChips.map((n) => (
+                        <button
+                          key={n}
+                          onClick={() => setBowlerName(n)}
+                          aria-pressed={bowlerName.trim().toLowerCase() === n.toLowerCase()}
+                          className={cn('rounded-full border px-3 py-1.5 text-sm font-semibold', bowlerName.trim().toLowerCase() === n.toLowerCase() ? 'border-primary bg-primary/15 text-primary' : 'bg-card hover:bg-accent')}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <Label htmlFor="mid">New bowler</Label>
+                <Select id="mid" value={bowlerId} onChange={(e) => setBowlerId(e.target.value)}>
+                  <option value="">Select a player</option>
+                  {bowlingPlayers.filter((p) => p.id !== match.live?.bowler?.playerId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              </div>
+            )}
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={byName ? !cleanName(bowlerName) : !bowlerId}
+              loading={busy}
+              onClick={async () => {
+                const r = await run(async () => {
+                  let id = bowlerId;
+                  if (byName) {
+                    if (cleanName(bowlerName).toLowerCase() === (match.live?.bowler?.name ?? '').toLowerCase()) {
+                      throw new ApiError(400, `${match.live?.bowler?.name} is already bowling.`);
+                    }
+                    markNameInput(match.id);
+                    id = (await resolvePlayer(match.id, match, bowlKey, bowlerName)).id;
+                  }
+                  return api.setBowler(match.id, id, true);
+                }, 'Bowler changed');
+                if (r) close(false);
+              }}
+            >
+              Done
+            </Button>
           </div>
         )}
 
