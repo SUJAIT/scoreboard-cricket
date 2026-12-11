@@ -4,11 +4,10 @@ import { Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CricketBall } from '@/components/cricket-ball';
 import { toneColor } from '@/components/ball-chip';
- 
+import { buzz } from '@/lib/haptics';
 import type { BallInput, BallLabel, Extra, LiveState, Player } from '@/lib/types';
 import { newClientId, cn } from '@/lib/utils';
 import { allowedKinds, kindLabel, WicketDraft, WicketSheet } from './wicket-sheet';
-import { buzz } from '@/lib/haptics';
 
 const TYPES: { value: Extra; label: string; color: string; hint: string }[] = [
   { value: 'none', label: 'Ball', color: toneColor.runs, hint: 'Runs scored' },
@@ -29,16 +28,20 @@ interface Props {
   onSwap: () => void;
   /** bowling team players, for the fielder dropdown in "Yes, add players" matches */
   fielders?: Player[];
+  /** open straight in "correct the last ball" mode (used at the end of an over) */
+  startCorrecting?: boolean;
+  /** called when a correction is saved or cancelled */
+  onCorrectionEnd?: () => void;
 }
 
 /** Spec: pick the ball type (ball green, wide orange, no ball red), pick the runs, submit. */
-export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo, onSwap, fielders }: Props) {
+export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo, onSwap, fielders, startCorrecting, onCorrectionEnd }: Props) {
   const [extra, setExtra] = useState<Extra>('none');
   const [runs, setRuns] = useState<number | null>(null);
   const [boundary, setBoundary] = useState(true);
   const [wicket, setWicket] = useState<WicketDraft | null>(null);
   const [wicketOpen, setWicketOpen] = useState(false);
-  const [correcting, setCorrecting] = useState(false);
+  const [correcting, setCorrecting] = useState(!!startCorrecting);
   const clientId = useRef<string | null>(null);
 
   // a changed choice is a new tap: it must not reuse the id of an unsent one
@@ -46,6 +49,7 @@ export function DeliveryPanel({ live, lastBall, busy, offline, onSubmit, onUndo,
 
   const reset = () => {
     setExtra('none'); setRuns(null); setBoundary(true); setWicket(null); setCorrecting(false); clientId.current = null;
+    onCorrectionEnd?.();
   };
 
   // after a wicket the next batsman is chosen on the next screen; keep the wicket valid when the type changes
