@@ -11,7 +11,6 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CreaseCard } from '@/components/match/crease-card';
 import { DeliveryPanel } from '@/components/match/delivery-panel';
- 
 import { ChangeTossSheet } from '@/components/match/change-toss-sheet';
 import { MatchMenu } from '@/components/match/match-menu';
 import { OpenersSelect } from '@/components/match/openers-select';
@@ -21,13 +20,14 @@ import { NameStep } from '@/components/match/name-step';
 import { ResultCard } from '@/components/match/result-card';
 import { ScorePlate } from '@/components/match/score-plate';
 import { TossStep } from '@/components/match/toss-step';
+ 
 import { api, ApiError } from '@/lib/api';
 import { autoPlayer, cleanName, isPlaceholder, markNameInput, namedPlayers, resolvePlayer, sides, usesNameInput } from '@/lib/players';
 import type { BallInput, MatchSnapshot, Player, TeamKey } from '@/lib/types';
 import { useOutbox } from '@/lib/offline/use-outbox';
 import type { OutboxStatus } from '@/lib/offline/store';
 import { useMatch, useRunner, type SaveState } from '@/lib/use-match';
-import { LastBallFix } from '@/components/match/last-ball-fix';
+import { UndoBar } from '@/components/match/undo-bar';
 
 function SaveBadge({ state, outbox }: { state: SaveState; outbox: OutboxStatus }) {
   // scores are always kept on the phone first; this says whether the server has them yet
@@ -216,19 +216,6 @@ export default function MatchPage() {
               <OverStrip balls={live.thisOver} />
             </div>
 
-            {(needBatsman || needBowler) && !fixLast && live.lastBall && (
-              <LastBallFix
-                ball={live.lastBall}
-                busy={busy}
-                onUndo={() => void run(() => api.undoLast(match.id), 'Last ball removed')}
-                onCorrect={() => {
-                  // with both batsmen at the crease the ball is replaced in one step; after a wicket the ball is removed so the right one can be scored
-                  if (live.striker && live.nonStriker) setFixLast(true);
-                  else void run(() => api.undoLast(match.id), 'Last ball removed. Score the correct ball now.');
-                }}
-              />
-            )}
-
             {fixLast && (needBatsman || needBowler) ? (
               <DeliveryPanel
                 live={live}
@@ -311,6 +298,21 @@ export default function MatchPage() {
                   fielders={!byName && bowlingKey ? match.teams[bowlingKey].players : undefined}
                 />
               </>
+            )}
+
+            {(needBatsman || needBowler) && !fixLast && (
+              <UndoBar
+                busy={busy}
+                hasLastBall={!!live.lastBall}
+                canSwap={!!live.striker && !!live.nonStriker}
+                onUndo={() => void run(() => api.undoLast(match.id), 'Last ball removed')}
+                onCorrect={() => {
+                  // with both batsmen at the crease the ball is replaced in one step; after a wicket the ball is removed so the right one can be scored
+                  if (live.striker && live.nonStriker) setFixLast(true);
+                  else void run(() => api.undoLast(match.id), 'Last ball removed. Score the correct ball now.');
+                }}
+                onSwap={() => void run(() => api.swapStrike(match.id), 'Strike swapped')}
+              />
             )}
           </>
         )}
